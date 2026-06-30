@@ -1,4 +1,3 @@
-import { observer } from "mobx-react";
 import { useEffect, useState } from "react";
 import { Box, Container } from "@mui/material";
 import Markdown from "react-markdown";
@@ -44,4 +43,4 @@ const Readme = () => {
   );
 };
 
-export default observer(Readme);
+export default Readme;

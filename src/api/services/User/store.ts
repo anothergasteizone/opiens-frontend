@@ -1,4 +1,5 @@
-import { types, flow, Instance, SnapshotIn } from "mobx-state-tree";
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 import {
   ActionError,
   ActionResultStatus,
@@ -6,13 +7,15 @@ import {
 } from "../../../types/global";
 import { resultOrError, ResultOrErrorResponse } from "../../../utils/global";
 
-const UserModel = types.model("User", {
-  firstName: types.maybe(types.string),
-  lastName: types.maybe(types.string),
-  eMail: types.maybe(types.string)
-});
+export interface User {
+  firstName?: string;
+  lastName?: string;
+  eMail?: string;
+}
 
-type UserSnapshot = SnapshotIn<typeof UserModel>;
+// Kept as a named export because consumers (e.g. AvatarMenu) import it; the user
+// shape and the "info" shape are identical.
+export type UserInfo = User;
 
 // Demo credentials are injected at build time from `.env` (see `.env.example`).
 // Vite reads VITE_-prefixed vars and inlines them into the bundle, so they are
@@ -37,12 +40,6 @@ export interface UserSettings {
   lastName: string;
 }
 
-export interface UserInfo {
-  firstName?: string;
-  lastName?: string;
-  eMail?: string;
-}
-
 const handleResult = <T>(
   result: T | null,
   error: Error | null
@@ -59,88 +56,104 @@ const handleResult = <T>(
   };
 };
 
-const UserStore = types
-  .model("UserStore", {
-    user: types.maybeNull(UserModel),
-    isLoading: types.optional(types.boolean, false)
-  })
-  .actions((self) => ({
-    saveSettings: flow(function* (settings: UserSettings) {
-      if (!self.user) {
-        return handleResult<UserSnapshot>(
-          null,
-          new Error("No session is currently active.")
-        );
-      }
+interface UserState {
+  user: User | null;
+  isLoading: boolean;
+  login: (
+    credentials: LoginCredentials
+  ) => Promise<ActionSuccess<User> | ActionError>;
+  saveSettings: (
+    settings: UserSettings
+  ) => Promise<ActionSuccess<User> | ActionError>;
+  logout: () => void;
+}
 
-      self.isLoading = true;
-      try {
-        const [result, error]: ResultOrErrorResponse<UserSnapshot> =
-          yield resultOrError(
-            new Promise<UserSnapshot>((resolve) =>
-              setTimeout(
-                () =>
-                  resolve({
-                    firstName: settings.firstName,
-                    lastName: settings.lastName,
-                    eMail: self.user?.eMail
-                  }),
-                500
+export const useUserStore = create<UserState>()(
+  persist(
+    (set, get) => ({
+      user: null,
+      isLoading: false,
+
+      saveSettings: async (settings) => {
+        const current = get().user;
+        if (!current) {
+          return handleResult<User>(
+            null,
+            new Error("No session is currently active.")
+          );
+        }
+
+        set({ isLoading: true });
+        try {
+          const [result, error]: ResultOrErrorResponse<User> =
+            await resultOrError(
+              new Promise<User>((resolve) =>
+                setTimeout(
+                  () =>
+                    resolve({
+                      firstName: settings.firstName,
+                      lastName: settings.lastName,
+                      eMail: current.eMail
+                    }),
+                  500
+                )
               )
-            )
-          );
+            );
 
-        if (result) {
-          if (self.user) {
-            self.user.firstName = result.firstName;
-            self.user.lastName = result.lastName;
-          } else {
-            self.user = UserModel.create(result);
+          if (result) {
+            set({
+              user: {
+                ...get().user,
+                firstName: result.firstName,
+                lastName: result.lastName
+              }
+            });
           }
+          return handleResult(result, error);
+        } finally {
+          set({ isLoading: false });
         }
-        return handleResult(result, error);
-      } finally {
-        self.isLoading = false;
-      }
-    }),
-    login: flow(function* (credentials: LoginCredentials) {
-      self.isLoading = true;
-      try {
-        const [result, error]: ResultOrErrorResponse<UserSnapshot> =
-          yield resultOrError(
-            new Promise<UserSnapshot>((resolve, reject) =>
-              // Keep to fake server.
-              setTimeout(() => {
-                if (
-                  credentials.eMail === DEMO_USER_EMAIL &&
-                  credentials.password === DEMO_USER_PASSWORD
-                ) {
-                  resolve({
-                    firstName: "Aria",
-                    lastName: "Test",
-                    eMail: credentials.eMail
-                  });
-                } else {
-                  reject(new Error("Invalid email or password."));
-                }
-              }, 500)
-            )
-          );
+      },
 
-        if (result) {
-          self.user = UserModel.create(result);
+      login: async (credentials) => {
+        set({ isLoading: true });
+        try {
+          const [result, error]: ResultOrErrorResponse<User> =
+            await resultOrError(
+              new Promise<User>((resolve, reject) =>
+                // Keep to fake server.
+                setTimeout(() => {
+                  if (
+                    credentials.eMail === DEMO_USER_EMAIL &&
+                    credentials.password === DEMO_USER_PASSWORD
+                  ) {
+                    resolve({
+                      firstName: "Aria",
+                      lastName: "Test",
+                      eMail: credentials.eMail
+                    });
+                  } else {
+                    reject(new Error("Invalid email or password."));
+                  }
+                }, 500)
+              )
+            );
+
+          if (result) {
+            set({ user: result });
+          }
+          return handleResult(result, error);
+        } finally {
+          set({ isLoading: false });
         }
-        return handleResult(result, error);
-      } finally {
-        self.isLoading = false;
-      }
-    }),
+      },
 
-    logout() {
-      self.user = null;
+      logout: () => set({ user: null })
+    }),
+    {
+      name: "userStore", // localStorage key (same as the previous mst-persist key)
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ user: state.user }) // == mst-persist whitelist:["user"]
     }
-  }));
-
-export type User = Instance<typeof UserModel>;
-export type UserStoreInstance = Instance<typeof UserStore>;
-export default UserStore;
+  )
+);

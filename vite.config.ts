@@ -2,12 +2,21 @@
 import { defineConfig, configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { visualizer } from 'rollup-plugin-visualizer'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 const analyze = process.env.ANALYZE === "true";
 
 export default defineConfig({
     plugins: [
         react(),
+        viteStaticCopy({
+            targets: [
+                {
+                    src: 'Readme.md',
+                    dest: '.'
+                }
+            ]
+        }),
         analyze &&
             visualizer({
                 open: true,

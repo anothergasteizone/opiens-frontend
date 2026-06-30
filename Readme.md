@@ -91,7 +91,7 @@ Summary of the structural changes to the project:
 | Entry point | `src/index.tsx` (`ReactDOM.render`) | `src/main.tsx` (`createRoot` + `StrictMode`)            |
 | React | 17 | **19**                                                  |
 | Router | `react-router-dom` v5 (`HashRouter`, `Switch`, legacy `matchPath`) | **v6** (`Router`, `<Routes>` / `<Route>`)               |
-| State | MobX (`makeAutoObservable`) | **MobX-State-Tree** + `mst-persist`                     |
+| State | MobX (`makeAutoObservable`) | MobX-State-Tree → **Zustand** (`create` + `persist`, see §8) |
 | UI | MUI 5 + `@mui/styles` (`StylesProvider`) | **MUI 9** + `StyledEngineProvider`                      |
 | i18n | Manual locale loading | `import.meta.glob` + `i18next-browser-languagedetector` |
 | TypeScript | 4.4 | **5.6** (config targeting `bundler` / `vite/client`)    |
@@ -148,14 +148,15 @@ confronted with a second bug"*). Investigating against the initial code:
   `[user, userStore]`, the store reference kept changing and the user state
   never settled.
 
-**Fix:** when migrating to MobX-State-Tree, the store is instantiated **only
-once** as a singleton (`const userStore = UserStore.create(...)`) and that same
-instance is provided. The user-assignment flow was also fixed, and `AvatarMenu`
-was wrapped in `observer` so it reacts to store changes.
+**Fix:** the store is instantiated **only once** as a module-level singleton (no
+`new Store()` inside render) and the user-assignment flow was fixed, so the
+avatar appears. The original fix used a MobX-State-Tree singleton + an `observer`
+wrapper; the store was later migrated to a **Zustand** singleton whose
+`useUserStore` hook provides the same reactivity without `observer` (see §8).
 **Tests:** `AvatarMenu.test.tsx` asserts the avatar color is always a valid
 `rgb()` (never `rgb(NaN,…)`) for emoji/symbol/empty initials, and that applying a
 user to the **singleton** store makes the avatar appear (proving the
-observer/singleton fix) while logout clears it. `AppHeader.test.tsx` checks the
+singleton + reactive-hook fix) while logout clears it. `AppHeader.test.tsx` checks the
 avatar shows only when a user has an email, otherwise the *Log in* link.
 End-to-end: `e2e/avatar.spec.ts` (Playwright) logs in and verifies the avatar in
 the real app bar.
@@ -210,7 +211,9 @@ the user store a purpose:
   on the route), enforced by a generic `<ProtectedRoute>` guard that renders the
   `AccessDenied` screen when there is no session. `AccessDenied` offers a
   "Log in" button.
-- **Local user persistence** with `mst-persist` (`whitelist: ["user"]`).
+- **Local user persistence** with `zustand/persist` (`partialize: { user }`,
+  `localStorage` key `userStore` — the equivalent of the previous `mst-persist`
+  `whitelist: ["user"]`).
   > Note: it is persisted locally only to **demonstrate the use of
   > persistence**; in a production environment this would not make sense
   > (session data should not live only in `localStorage`). The unused
@@ -273,18 +276,21 @@ npm run test:e2e    # Playwright (boots the dev server automatically)
 |-----|--------------|-----------------|
 | **3.1** key prop | `src/pages/Home/Home.test.tsx` | a `console.error` spy proves React's *unique "key" prop* warning never fires; all five issues render as list items (`react/jsx-key` is the static guard). |
 | **3.2** bold "known" | `src/i18n/locales.test.ts`, `Home.test.tsx` | the locale text is unaltered (`<b>known</b>` in en/de, `<b>conocidos</b>` in es); the word renders inside a `<b>` and tracks the active language. |
-| **3.3** avatar | `src/components/AvatarMenu/AvatarMenu.test.tsx`, `AppHeader.test.tsx`, `e2e/avatar.spec.ts` | the avatar color is always valid `rgb()` (never `rgb(NaN,…)`); applying a user to the **singleton** store makes the avatar appear (observer fix) and logout clears it; avatar vs. *Log in* link by auth state; E2E logs in and checks the real app bar. |
+| **3.3** avatar | `src/components/AvatarMenu/AvatarMenu.test.tsx`, `AppHeader.test.tsx`, `e2e/avatar.spec.ts` | the avatar color is always valid `rgb()` (never `rgb(NaN,…)`); applying a user to the **singleton** store makes the avatar appear (reactive-hook fix) and logout clears it; avatar vs. *Log in* link by auth state; E2E logs in and checks the real app bar. |
 | **3.4** countdown | `src/components/AppHeader/AppHeader.test.tsx` | with fake timers + a controlled `Date.now`: the interval is **cleared on unmount** (the actual bug) and not leaked across remounts; time is timestamp-derived (one tick after a 10s jump shows 10s) and clamps at `00:00`. |
 | **3.5** language switcher | `src/i18n/i18n.test.ts`, `src/components/LanguageSwitcher/LanguageSwitcher.test.tsx`, `e2e/language.spec.ts` | locales auto-load (`supportedLngs` = en/de/es); the menu lists every language, switches, and caches the choice in `localStorage["i18nextLng"]`; E2E confirms the choice **survives a real reload**. |
 
 ### Infrastructure
 
-- **`src/test/test-utils.tsx`** — a shared `renderWithProviders(ui, { route?, withStore? })`
-  helper that wraps components in the real `osapiens.light` theme, a `MemoryRouter`
-  and (optionally) the singleton MST `StoreProvider`, mirroring the app's provider
-  tree so components render exactly as they do in production.
+- **`src/test/test-utils.tsx`** — a shared `renderWithProviders(ui, { route? })`
+  helper that wraps components in the real `osapiens.light` theme and a
+  `MemoryRouter`, mirroring the app's provider tree so components render exactly
+  as they do in production. The Zustand user store is a module-level singleton
+  (no Provider), so it is always available via `useUserStore` — no store wrapper
+  is needed.
 - **`src/test/setup.ts`** — registers jest-dom matchers, initialises i18n, and
-  resets shared singleton state (language + `localStorage`) after each test.
+  resets shared singleton state (language, `localStorage`, and the Zustand user
+  store via `useUserStore.setState(...)`) after each test.
 - Tests are **colocated** next to the code they cover; the pre-existing
   `src/utils/global.test.ts` (`resultOrError`) is kept.
 - **`playwright.config.ts`** boots `npm run dev` as its `webServer`; specs live in
@@ -301,19 +307,123 @@ npm run test:e2e    # Playwright (boots the dev server automatically)
 - **rollup-plugin-visualizer** is wired up (`npm run build:analyze`) to inspect
   chunk sizes.
 - **Tree-shaking**: `lodash` is imported per-function (`lodash/merge`).
-- State stays on **MobX-State-Tree** (a module-level singleton store); it was
-  deliberately kept rather than swapped out.
-- **mobx**: too heavy, zutsend implementend in another branch
+- **State management**: the store was migrated from MobX-State-Tree to
+  **Zustand**, removing ~170 KB (≈ 20% of the bundle) — see §8 for the measured
+  before/after with the analyzer reports.
+
+### Other improvement points (not implemented)
+
+Beyond the state-management win (§8), the analyzer report flags other heavyweight
+clusters that were **left untouched**. The largest is the Markdown stack behind
+`react-markdown` — used only by the `/readme` page and already `React.lazy`-split
+out of the initial bundle (see *Code-splitting* above), so trimming it (e.g.
+swapping `react-markdown` for a lighter renderer) would shrink the `/readme`
+chunk rather than first paint:
+
+- `micromark-core-commonmark` — 26.8 KB (not implemented)
+- `property-information` — 18.0 KB (not implemented)
+- `mdast-util-to-hast` + `mdast-util-from-markdown` — 20.8 KB (not implemented)
+- `micromark` + `subtokenize` — 12.8 KB (not implemented)
+
+### What the MUI ecosystem really weighs today
+
+The single biggest cluster in the current bundle is MUI plus its runtime
+CSS-in-JS engine — **~224 KB, 32% of the bundle**. It is intentionally kept (it
+is the app's UI foundation), but it is worth knowing where the weight goes:
+
+| Block | Weight | What it does |
+|-------|-------:|--------------|
+| `@mui/material` | 124.3 KB | Component logic (Modal, Menu, Tooltip, …) |
+| `@mui/system` | 37.5 KB | `sx` styling system, breakpoints, spacing |
+| `@emotion/*` (9 packages) | ~19 KB | Runtime CSS-in-JS engine |
+| `stylis` | 4.1 KB | CSS parser used by Emotion |
+| `@mui/styled-engine` | 1.4 KB | Emotion ↔ MUI glue |
+| `@popperjs/core` | 19.7 KB | Positioning for Popover / Menu / Tooltip |
+| `@mui/utils`, `react-is`, `prop-types`, `clsx`, … | ~18 KB | Internal utilities |
+| **Total** | **~224 KB** | **32% of the current bundle** |
 
 ---
 
-## 8. AI used for
+## 8. State management migration: MobX-State-Tree → Zustand
+
+The single `UserStore` was a flat object (`{ user, isLoading }`) with three
+actions (`login`, `saveSettings`, `logout`) — no nested model trees, no derived
+`views`, no runtime validation, no references. None of MobX-State-Tree's reactive
+machinery was actually exercised, so the store was migrated to **Zustand**
+(`create` + `persist`). `mobx`, `mobx-react`, `mobx-state-tree` and `mst-persist`
+were removed entirely; `zustand` is the only state dependency left.
+
+### Readability
+
+The migration removed several layers of boilerplate **without changing any
+behavior** — the full suite (30 unit tests + both Playwright E2E flows) still
+passes:
+
+- **No Context / Provider / hydration spinner.** `src/api/services/User/index.tsx`
+  went from a 49-line `StoreProvider` (React Context + async `mst-persist`
+  hydration + a `<CircularProgress>` gate) to a **6-line re-export barrel** —
+  `zustand/persist` rehydrates from `localStorage` synchronously on first read.
+- **No `observer` HOCs.** 8 `observer(...)` wrappers (and their `mobx-react`
+  imports) were deleted across pages and components; the `useUserStore` hook is
+  reactive on its own.
+- **No `flow` generators.** The async actions are plain `async/await` instead of
+  `flow(function* () { … yield … })`.
+- **No MST lifecycle guards.** The `isAlive(user)` checks in `Root` and
+  `ProtectedRoute` are gone — Zustand holds plain objects (not live tree nodes),
+  so `user` is already a plain `UserInfo`.
+- Net effect across the change: **+183 / −273 lines (~90 fewer)** and one fewer
+  concept to learn (no snapshots / `applySnapshot`, no singleton-instance wiring)
+  for what is a three-field store. The store file itself stays ~the same length;
+  the win is in the surrounding wiring and in the mental model.
+
+### Bundle impact
+
+Two `rollup-plugin-visualizer` reports capture the production bundle before and
+after the swap (open them in a browser):
+
+- [📊 Before — MobX-State-Tree bundle](./docs/stats/mobx-stats.html)
+- [📊 After — Zustand bundle](./docs/stats/zutsand-stats.html)
+
+| Layer | Before (MobX/MST) | After (Zustand) | Δ |
+|-------|------------------:|----------------:|---|
+| **State-management code** | **170.5 KB** | **2.6 KB** | **−98.5%** |
+| &nbsp;&nbsp;· `mobx-state-tree` | 101.5 KB | — | |
+| &nbsp;&nbsp;· `mobx` | 61.2 KB | — | |
+| &nbsp;&nbsp;· `mobx-react` + `mst-persist` | 9.3 KB | — | |
+| &nbsp;&nbsp;· `zustand` | — | 2.6 KB | |
+| **Total bundle (raw)** | **869.2 KB** | **699.0 KB** | **−170.2 KB (≈ 20%)** |
+
+*Sizes are the uncompressed `renderedLength` from the reports; the visualizer did
+not compute gzip/brotli for this build (both fields are `0`).*
+
+### Conclusions
+
+- **~98.5% smaller state layer** (170.5 KB → 2.6 KB), and the **total bundle
+  dropped by ~170 KB (≈ 20%)**.
+- The total reduction (170.2 KB) matches the MobX stack's weight (170.5 KB)
+  almost exactly. That makes sense: every other dependency weighs *identically*
+  in both reports — React (188.8 KB), MUI + Emotion (196.3 KB), i18next,
+  react-markdown, … — so essentially **100% of the saving is attributable to this
+  migration**, with nothing else in the app touched.
+- **`mobx-state-tree` was the real heavyweight** (101.5 KB — more than `mobx`
+  itself). That tracks: it ships a whole runtime type system, snapshots, actions
+  and middleware that this store never used.
+- These are **uncompressed** numbers. After gzip/brotli the *relative* percentage
+  is likely a little smaller (MobX's repetitive code compresses well), but the
+  initial-load win is still very significant — and it came with **fewer lines and
+  fewer concepts**, not more.
+
+---
+
+## 9. AI used for
 
 - **Translations** complete translation files and find text without translation
 - **Document generation** this readme file
 - **Mui Migration** mui usage changed
 - **Test generation** the Vitest/RTL regression tests and the Playwright E2E
   specs for the §3 bugs (see §6), plus the shared `renderWithProviders` helper.
+- **State migration** the MobX-State-Tree → Zustand migration (§8) and the
+  before/after bundle analysis from the analyzer reports.
 
 ---
 

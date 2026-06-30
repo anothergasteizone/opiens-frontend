@@ -1,9 +1,7 @@
 import { Box, Slide } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { useUserStore } from "../../api/services/User";
-import { isAlive } from "mobx-state-tree";
 import AppHeader from "../../components/AppHeader";
-import { observer } from "mobx-react";
 import { Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, matchPath, useLocation } from "react-router-dom";
@@ -23,18 +21,8 @@ const hideSplashScreen = () => {
 
 const Root = () => {
   const { t } = useTranslation("app");
-  const userStore = useUserStore();
-  const user = userStore?.user;
-  // Flat userInfo, passing the live MST node would make React
-  // read its fields while it unmounts after logout.
-  const userInfo =
-    user && isAlive(user)
-      ? {
-          firstName: user.firstName,
-          lastName: user.lastName,
-          eMail: user.eMail
-        }
-      : null;
+  // Zustand stores plain objects, so `user` is already a `UserInfo`-shaped value.
+  const userInfo = useUserStore((s) => s.user) ?? null;
   const theme = useTheme();
   const location = useLocation();
 
@@ -88,4 +76,4 @@ const Root = () => {
   );
 };
 
-export default observer(Root);
+export default Root;
