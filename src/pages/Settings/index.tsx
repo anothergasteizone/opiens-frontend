@@ -1,4 +1,3 @@
-import { observer } from "mobx-react";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionResultStatus } from "../../types/global.ts";
@@ -8,14 +7,10 @@ import "../../styles/auth.css";
 const Settings = () => {
   const { t } = useTranslation("app");
   const userStore = useUserStore();
-  const [firstName, setFirstName] = useState(userStore?.user?.firstName ?? "");
-  const [lastName, setLastName] = useState(userStore?.user?.lastName ?? "");
+  const [firstName, setFirstName] = useState(userStore.user?.firstName ?? "");
+  const [lastName, setLastName] = useState(userStore.user?.lastName ?? "");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  if (!userStore) {
-    return null;
-  }
 
   if (!userStore.user) {
     return (
@@ -84,4 +79,4 @@ const Settings = () => {
   );
 };
 
-export default observer(Settings);
+export default Settings;

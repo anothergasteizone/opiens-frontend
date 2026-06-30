@@ -1,4 +1,3 @@
-import { observer } from "mobx-react";
 import { mdiLogoutVariant, mdiTag } from "@mdi/js";
 import Icon from "@mdi/react";
 import {
@@ -63,7 +62,7 @@ export const stringAvatar = (user: UserInfo) => {
 const AvatarMenu = React.forwardRef<HTMLDivElement, AvatarMenuProps>(
   (props, ref) => {
     const navigate = useNavigate();
-    const userStore = useUserStore();
+    const logout = useUserStore((s) => s.logout);
     const { user } = props;
     const theme = useTheme();
     const { t } = useTranslation("app");
@@ -154,7 +153,7 @@ const AvatarMenu = React.forwardRef<HTMLDivElement, AvatarMenuProps>(
             <Tooltip title={<Box>{t("logout")}</Box>}>
               <Button
                 onClick={() => {
-                  userStore?.logout();
+                  logout();
                   navigate(ERoute.ROOT);
                 }}
                 variant="text"
@@ -202,4 +201,4 @@ const AvatarMenu = React.forwardRef<HTMLDivElement, AvatarMenuProps>(
 );
 AvatarMenu.displayName = "AvatarMenu";
 
-export default observer(AvatarMenu);
+export default AvatarMenu;

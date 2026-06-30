@@ -2,7 +2,6 @@ import { mdiAlert } from "@mdi/js";
 import Icon from "@mdi/react";
 import { Box, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { observer } from "mobx-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -54,4 +53,4 @@ const AccessDenied: React.FC = () => {
   );
 };
 
-export default observer(AccessDenied);
+export default AccessDenied;

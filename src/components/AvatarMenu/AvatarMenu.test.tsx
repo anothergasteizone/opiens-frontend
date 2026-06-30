@@ -1,6 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { observer } from "mobx-react";
-import { applySnapshot } from "mobx-state-tree";
 import {
   renderWithProviders,
   screen,
@@ -10,7 +8,7 @@ import {
 } from "../../test/test-utils";
 import AvatarMenu, { stringAvatar, getInitials } from "./index";
 import { useUserStore } from "../../api/services/User";
-import { UserInfo, UserStoreInstance } from "../../api/services/User/store";
+import { UserInfo } from "../../api/services/User/store";
 
 const aria: UserInfo = {
   firstName: "Aria",
@@ -67,13 +65,12 @@ describe("AvatarMenu (bug 3.3 — avatar in the app bar)", () => {
   });
 
   // Sub-bug (the second, hidden one): the store was rebuilt on every render, so
-  // user updates never propagated. With a singleton store + an `observer`
-  // consumer, applying a user to the store must make the avatar appear — and
-  // logging out must make it disappear again.
-  describe("singleton store + observer reactivity", () => {
-    const Probe = observer(() => {
-      const store = useUserStore();
-      const user = store?.user;
+  // user updates never propagated. With a singleton Zustand store consumed via
+  // the reactive hook, applying a user to the store must make the avatar appear
+  // — and logging out must make it disappear again.
+  describe("singleton store + hook reactivity", () => {
+    const Probe = () => {
+      const user = useUserStore((s) => s.user);
       return user && user.eMail ? (
         <AvatarMenu
           user={{
@@ -85,40 +82,20 @@ describe("AvatarMenu (bug 3.3 — avatar in the app bar)", () => {
       ) : (
         <div>no-user</div>
       );
-    });
-
-    const StoreCapture = ({
-      onReady
-    }: {
-      onReady: (s: UserStoreInstance) => void;
-    }) => {
-      const store = useUserStore();
-      if (store) onReady(store);
-      return <Probe />;
     };
 
     it("shows the avatar when the store gains a user, and hides it on logout", async () => {
-      let store: UserStoreInstance | null = null;
-      renderWithProviders(<StoreCapture onReady={(s) => (store = s)} />, {
-        withStore: true
-      });
-
-      // StoreProvider renders a spinner until the persisted store hydrates.
-      await waitFor(() => expect(store).not.toBeNull());
+      renderWithProviders(<Probe />);
 
       // Clean baseline (the singleton survives across tests).
-      act(() =>
-        applySnapshot(store!, { user: null, isLoading: false })
-      );
+      act(() => useUserStore.setState({ user: null, isLoading: false }));
       expect(screen.getByText("no-user")).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: /open user menu/i })
       ).toBeNull();
 
-      // A user enters the store -> the observer re-renders and the avatar shows.
-      act(() =>
-        applySnapshot(store!, { user: aria, isLoading: false })
-      );
+      // A user enters the store -> the hook re-renders and the avatar shows.
+      act(() => useUserStore.setState({ user: aria, isLoading: false }));
       expect(
         await screen.findByRole("button", { name: /open user menu/i })
       ).toBeInTheDocument();
@@ -127,11 +104,9 @@ describe("AvatarMenu (bug 3.3 — avatar in the app bar)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /open user menu/i })
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: /logout/i })
-      );
+      await userEvent.click(screen.getByRole("button", { name: /logout/i }));
 
-      expect(store!.user).toBeNull();
+      expect(useUserStore.getState().user).toBeNull();
       await waitFor(() =>
         expect(
           screen.queryByRole("button", { name: /open user menu/i })

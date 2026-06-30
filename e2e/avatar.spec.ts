@@ -21,7 +21,7 @@ test.describe("3.3 — avatar in the app bar (E2E)", () => {
     const avatar = page.locator("#avatar-menu-button");
     await expect(avatar).toBeVisible();
 
-    // Move to home (the session persists via mst-persist) so the only "Logout"
+    // Move to home (the session persists via zustand/persist) so the only "Logout"
     // is the avatar menu's — the /login page has its own session-card logout.
     await page.goto("/");
     await expect(avatar).toBeVisible();
