@@ -1,0 +1,157 @@
+/* Shared styles for the auth-style card pages (Login, Settings, AccessDenied). */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+  padding: 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 32px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.auth-title {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.auth-subtitle {
+  margin: 0 0 24px;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.auth-field {
+  margin-bottom: 16px;
+}
+
+.auth-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.auth-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.auth-field input:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.auth-error {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #dc2626;
+  background: #fef2f2;
+  border-radius: 8px;
+}
+
+.auth-success {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #059669;
+  background: #ecfdf5;
+  border-radius: 8px;
+}
+
+.auth-button {
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  background: #4f46e5;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.auth-button:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+.auth-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-button--secondary {
+  margin-top: 24px;
+  background: #ffffff;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.auth-button--secondary:hover {
+  background: #f8fafc;
+}
+
+.auth-card--centered {
+  text-align: center;
+}
+
+.auth-check {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.auth-check svg {
+  width: 24px;
+  height: 24px;
+}
+
+.auth-message {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.auth-session-name {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.auth-session-email {
+  margin: 0;
+  font-size: 14px;
+  color: #94a3b8;
+}
